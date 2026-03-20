@@ -1,6 +1,8 @@
 local json = require("helpers.json")
-local math_helper = require("helpers.math")
 
+local helpers = {
+	math = require("helpers.math"),
+}
 
 local CELL_SIZE = 256
 
@@ -69,13 +71,27 @@ local function process_nav_areas(json_areas)
 				y_min = math.huge,
 				y_max = -math.huge,
 			},
+			baked = {},
 		}
 
 		for i, c in ipairs(old_area.corners) do
 			new_area.corners[i] = vec3_t(c.x, c.y, c.z) -- TODO: prob sort CCW or CW
 		end
 
-		new_area.bbox = math_helper.calculate_bbox(new_area.corners)
+		new_area.bbox = helpers.math.calculate_bbox(new_area.corners)
+
+		-- bake triangles depending on corner count
+		local co = new_area.corners
+		local n = #co
+		if n == 3 then
+			local t = helpers.math.bake_triangle(co[1], co[2], co[3])
+			if t then new_area.baked[1] = t end
+		elseif n == 4 then
+			local t1 = helpers.math.bake_triangle(co[1], co[2], co[3])
+			local t2 = helpers.math.bake_triangle(co[1], co[3], co[4])
+			if t1 then new_area.baked[1] = t1 end
+			if t2 then new_area.baked[2] = t2 end
+		end
 
 		areas[new_area.area_id] = new_area
 	end
@@ -119,7 +135,7 @@ local function load_nav_areas(map_name)
 	return process_nav_areas(json_areas)
 end
 
---- Finds the nav area ID that contains the given player position.
+---- Finds the nav area ID that contains the given player position.
 --- @param pos   vec3_t
 --- @param areas NavArea[]
 --- @param grid  SpatialGrid
@@ -140,16 +156,9 @@ local function find_nav_area(pos, areas, grid)
 
 		-- first do a quick AABB check before the more expensive point-in-polygon test
 		if px >= bb.x_min and px <= bb.x_max and py >= bb.y_min and py <= bb.y_max then
-			local corners = area.corners
-			local n = #corners
-
-			if n == 3 then
-				if math_helper.is_inside_triangle(pos, corners[1], corners[2], corners[3]) then
-					return candidates[i]
-				end
-			elseif n == 4 then
-				if math_helper.is_inside_triangle(pos, corners[1], corners[2], corners[3]) or
-						math_helper.is_inside_triangle(pos, corners[1], corners[3], corners[4]) then
+			local baked = area.baked
+			for j = 1, #baked do
+				if helpers.math.is_inside_baked(px, py, baked[j]) then
 					return candidates[i]
 				end
 			end

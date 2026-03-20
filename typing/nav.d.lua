@@ -22,6 +22,12 @@
 --- @field y_min number
 --- @field y_max number
 
+--- @class SpatialGrid
+--- @field cells        table<number, number[]>  -- flat key -> list of area_ids
+--- @field min_x        number
+--- @field min_y        number
+--- @field cell_size    number
+
 ---@class NavArea
 ---@field hull_index integer
 ---@field dynamic_attribute_flags integer

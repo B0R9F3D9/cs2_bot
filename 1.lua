@@ -22,13 +22,14 @@ if err or not nav_areas then
 else
     helpers.logger.success("Loaded nav data")
 end
+local spatial_grid = helpers.nav.build_spatial_grid(nav_areas)
 
 ---@param entity base_entity_t
 local function per_entity(entity)
     local hp = ffi.cast("int*", entity[offsets.hp])[0]
     local team = ffi.cast("int*", entity[offsets.team])[0]
     local abs_origin = entity:get_abs_origin()
-    local area_id = helpers.nav.find_nav_area(abs_origin, nav_areas) or -1
+    local area_id = helpers.nav.find_nav_area(abs_origin, nav_areas, spatial_grid) or -1
 
     local team_str = "?"
     if team == 3 then
@@ -48,8 +49,7 @@ local function main()
     local entities = entitylist.get_entities("C_CSPlayerPawn", false)
 
     for i = 1, #entities do
-        local pawn = entities[i]
-        per_entity(pawn)
+        per_entity(entities[i])
     end
 
     -- print("=======================")

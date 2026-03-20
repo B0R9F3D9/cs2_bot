@@ -2,6 +2,51 @@ local json = require("helpers.json")
 local math_helper = require("helpers.math")
 
 
+local CELL_SIZE = 256
+
+--- Builds a spatial grid from nav areas for fast position lookup.
+--- @param areas NavArea[]
+--- @return SpatialGrid
+local function build_spatial_grid(areas)
+	local cells = {}
+	local min_x, min_y = math.huge, math.huge
+
+	-- first pass: find world origin so all coords become positive
+	for _, area in pairs(areas) do
+		local bb = area.bbox
+		if bb.x_min < min_x then min_x = bb.x_min end
+		if bb.y_min < min_y then min_y = bb.y_min end
+	end
+
+	-- second pass: insert each area into every cell its bbox overlaps
+	for id, area in pairs(areas) do
+		local bb = area.bbox
+
+		local cx0 = math.floor((bb.x_min - min_x) / CELL_SIZE)
+		local cy0 = math.floor((bb.y_min - min_y) / CELL_SIZE)
+		local cx1 = math.floor((bb.x_max - min_x) / CELL_SIZE)
+		local cy1 = math.floor((bb.y_max - min_y) / CELL_SIZE)
+
+		for cx = cx0, cx1 do
+			for cy = cy0, cy1 do
+				local key = cx * 100000 + cy
+				if not cells[key] then
+					cells[key] = {}
+				end
+				local cell = cells[key]
+				cell[#cell + 1] = id
+			end
+		end
+	end
+
+	return {
+		cells     = cells,
+		min_x     = min_x,
+		min_y     = min_y,
+		cell_size = CELL_SIZE,
+	}
+end
+
 --- Processes and converts raw JsonNavAreas into NavArea tables
 --- @param json_areas JsonNavAreas
 --- @return NavArea[]
@@ -75,29 +120,37 @@ local function load_nav_areas(map_name)
 end
 
 --- Finds the nav area ID that contains the given player position.
---- @param pos vec3_t position to test
---- @param areas NavArea[] mapping area id strings to area tables
---- @return number|nil area id as a number if found, otherwise nil
-local function find_nav_area(pos, areas)
+--- @param pos   vec3_t
+--- @param areas NavArea[]
+--- @param grid  SpatialGrid
+--- @return number|nil
+local function find_nav_area(pos, areas, grid)
 	local px, py = pos.x, pos.y
 
-	for id = 1, #areas do
-		local area = areas[id]
+	local cx = math.floor((px - grid.min_x) / grid.cell_size)
+	local cy = math.floor((py - grid.min_y) / grid.cell_size)
+	local candidates = grid.cells[cx * 100000 + cy]
+
+	-- pos is outside the map entirely
+	if not candidates then return nil end
+
+	for i = 1, #candidates do
+		local area = areas[candidates[i]]
 		local bb = area.bbox
 
-		-- cheap AABB check first — 4 comparisons vs expensive triangle math
+		-- first do a quick AABB check before the more expensive point-in-polygon test
 		if px >= bb.x_min and px <= bb.x_max and py >= bb.y_min and py <= bb.y_max then
 			local corners = area.corners
-			local corners_count = #corners
+			local n = #corners
 
-			if corners_count == 3 then
+			if n == 3 then
 				if math_helper.is_inside_triangle(pos, corners[1], corners[2], corners[3]) then
-					return id
+					return candidates[i]
 				end
-			elseif corners_count == 4 then
+			elseif n == 4 then
 				if math_helper.is_inside_triangle(pos, corners[1], corners[2], corners[3]) or
 						math_helper.is_inside_triangle(pos, corners[1], corners[3], corners[4]) then
-					return id
+					return candidates[i]
 				end
 			end
 		end
@@ -108,5 +161,6 @@ end
 
 return {
 	load_nav_areas = load_nav_areas,
+	build_spatial_grid = build_spatial_grid,
 	find_nav_area = find_nav_area,
 }

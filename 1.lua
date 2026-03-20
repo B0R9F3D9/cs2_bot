@@ -24,39 +24,34 @@ else
 end
 local spatial_grid = helpers.nav.build_spatial_grid(nav_areas)
 
----@param entity base_entity_t
-local function per_entity(entity)
-    local hp = ffi.cast("int*", entity[offsets.hp])[0]
-    local team = ffi.cast("int*", entity[offsets.team])[0]
-    local abs_origin = entity:get_abs_origin()
-    local area_id = helpers.nav.find_nav_area(abs_origin, nav_areas, spatial_grid) or -1
-
-    local team_str = "?"
-    if team == 3 then
-        team_str = "CT"
-    elseif team == 2 then
-        team_str = "T"
-    end
-
-    if math.random() < 0.001 then -- log ~0.1% of updates to avoid spamming
-        helpers.logger.info("Player on", team_str, "HP:", hp, "POS:", tostring(abs_origin), "AREA_ID:", area_id)
-    end
-end
-
-
 local function main()
-    -- local start_time = os.clock()
-    local entities = entitylist.get_entities("C_CSPlayerPawn", false)
+    local entity = entitylist.get_entities("C_CSPlayerPawn", false)[1]
+    local me = entitylist.get_local_player_pawn()
 
-    for i = 1, #entities do
-        per_entity(entities[i])
+    local start_time = os.clock()
+    local waypoints, path_err = helpers.nav.find_path(me:get_abs_origin(), entity:get_abs_origin(), nav_areas,
+        spatial_grid)
+    local end_time = os.clock()
+    if not waypoints then
+        helpers.logger.error("Pathfinding error: " .. path_err)
+        return
     end
 
-    -- print("=======================")
-    -- local end_time = os.clock()
-    -- helpers.logger.info(string.format("Processed %d entities in %.5f seconds", #entities, end_time - start_time))
-    -- print("=======================")
+    if math.random() < 0.005 then -- log ~0.5% of paths to avoid spamming
+        helpers.logger.info("Found path with " ..
+            #waypoints .. " waypoints in " .. string.format("%.5f", end_time - start_time) .. " seconds")
+    end
+
+    for i = 1, #waypoints do
+        local wp = waypoints[i]
+        local wp_id = helpers.nav.find_nav_area(wp, nav_areas, spatial_grid)
+        if math.random() < 0.0001 then -- log 0.01% of waypoint positions to avoid spamming
+            helpers.logger.info(string.format("Waypoint %d: (%.1f, %.1f) - Area ID: %d", i, wp.x, wp.y, wp_id))
+        end
+    end
 end
+
+local timer = 0
 
 register_callback('paint', function()
     main()

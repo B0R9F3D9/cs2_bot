@@ -2,6 +2,7 @@ local json = require("helpers.json")
 
 local helpers = {
 	math = require("helpers.math"),
+	astar = require("helpers.astar"),
 }
 
 local CELL_SIZE = 256
@@ -168,8 +169,39 @@ local function find_nav_area(pos, areas, grid)
 	return nil
 end
 
+--- Finds a path between two world positions.
+--- @param from    vec3_t     start position in world space
+--- @param to      vec3_t     goal position in world space
+--- @param areas   NavArea[]
+--- @param grid    SpatialGrid
+--- @return vec3_t[]|nil waypoints, string|nil err
+local function find_path(from, to, areas, grid)
+	local start_id = find_nav_area(from, areas, grid)
+	if not start_id then
+		return nil, "start position is outside nav mesh"
+	end
+
+	local goal_id = find_nav_area(to, areas, grid)
+	if not goal_id then
+		return nil, "goal position is outside nav mesh"
+	end
+
+	local area_path = helpers.astar.find_path(start_id, goal_id, areas)
+	if not area_path then
+		return nil, "no path found between areas "
+				.. start_id .. " and " .. goal_id
+	end
+
+	local waypoints       = helpers.astar.path_to_waypoints(area_path, areas)
+	waypoints[1]          = from
+	waypoints[#waypoints] = to
+
+	return waypoints
+end
+
 return {
 	load_nav_areas = load_nav_areas,
 	build_spatial_grid = build_spatial_grid,
 	find_nav_area = find_nav_area,
+	find_path = find_path,
 }
